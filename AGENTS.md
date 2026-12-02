@@ -6,7 +6,8 @@ Night, Storm and Light base colours and derived UI ramps.
 
 - GUI mapping: scripts/generate-palettes.mjs. Never hand-edit palettes.ts.
 - pnpm gen:all regenerates GUI, Shiki and TUI from checked-in inputs.
-- DSH snapshot data/dsw-tokens.json is pinned to 639ed015397290b3745d163aafe02ffee4aa3f84.
+- DSH snapshot data/dsw-tokens.json is parsed from the DSH 0.2.2-rc.5 release
+  (release tag recorded; the upstream commit SHA is not recorded — do not claim one).
 - Runtime IDs, storage and settings namespaces use tokyonight, separate from Catppuccin.
 - Package name: dsh-tokyonight-theme; stable releases use the latest npm channel.
 - Keep LICENSE and THIRD_PARTY_NOTICES.md in distributions.

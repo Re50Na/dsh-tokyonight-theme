@@ -46,6 +46,36 @@
   --dsh-glass-card: color-mix(in srgb, var(--dsw-alias-bg-layer-1) calc(52% * var(--dsh-glass-frost, 1)), transparent);
   --dsh-glass-card-raised: color-mix(in srgb, var(--dsw-alias-bg-layer-1) calc(64% * var(--dsh-glass-frost, 1)), transparent);
   --dsh-glass-card-hover: color-mix(in srgb, var(--dsw-alias-bg-layer-1) calc(76% * var(--dsh-glass-frost, 1)), transparent);
+  /* Modal material (glass pass, 2026-12-01). Pane fills ride the frost knob, which is right
+     for panes floating on the PAGE — but a dialog does not float on the page, it
+     floats on the modal mask (`--dsw-alias-bg-mask-1`: 24% black on Light). The
+     knob's 64% base therefore composites against a darker ground than every
+     other surface: measured on the live GUI (0.2.2-rc.5, Tokyo Night Light,
+     frost 64) the rename panel resolved to rgb(208 208 213) — 22 levels darker
+     than the rgb(230 231 236) page it covers, i.e. the reported "重命名的弹框
+     亮度偏暗". The highest layer of the window must not be the murkiest one, so
+     the dialog owns a near-opaque fill at a fixed alpha instead of the knob
+     (94% lands rgb(226 227 233) over the same mask — still faintly translucent,
+     and the blur/rim/edge keep the material reading as glass). Kept out of the
+     frost multiplier on purpose: letting the knob whiten it back to 100% would
+     reintroduce the same trap at its -32% end. */
+  --dsh-glass-modal: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 94%, transparent);
+  /* Sticky strips (glass pass 5, 2026-12-01). Every sticky header in the window
+     (the plugin page bar, dshmarket's `_head` and its category row) floats over
+     CONTENT, not over the page ground, so the pane fill is the wrong recipe:
+     measured on the reporter's 插件市场 view, an 82% fill left the card titles
+     and「安装」buttons readable through the strip ("太透了"). A frosted strip wants
+     BOTH a heavier fill and the blur, so this token keeps a floor — 84% at the
+     frost knob's bottom, 92% at their setting (frost 64 → 1.28×), capped at 96%
+     — instead of following the knob all the way down. */
+  --dsh-glass-sticky: color-mix(in srgb, var(--dsw-alias-bg-base)
+    clamp(84%, calc(72% * var(--dsh-glass-frost, 1)), 96%), transparent);
+  /* Blur for those strips (glass pass 6, 2026-12-01: "确实该模糊了，但是又太模糊了").
+     The strip already carries a 92% fill at their frost, so the blur only has to
+     hide the ~8% that bleeds through — the full 15.5px the knob asks for smeared
+     the remaining shapes into a haze. 60% of the knob reads as frost while the
+     content keeps its silhouette, and it still tracks the slider. */
+  --dsh-glass-blur-strip: calc(var(--dsh-glass-blur, 14px) * 0.6);
   /* Rim: a real hairline so the pane's silhouette stays readable over a
      busy backdrop (the bare border-l2 token was too faint to carve the
      glass out of the page ground). `rim-strong` is the one step up,
@@ -988,6 +1018,179 @@ html[data-dsh-glass-float] [data-turn-trigger]:hover {
   max-width: none;
 }
 
+/* ---------- Plugin page header (插件页头部), glass pass 2026-12-01.
+   `dsh-client-ui-plugin-manager` keeps a sticky, scroll-occluding strip over the
+   page: `.pageBar[data-natural]::before { height: var(--plugin-header-paint-height);
+   background: var(--dsw-alias-bg-base) }` — an OPAQUE slab of the theme's base
+   colour. That is stock's own answer for a flat page, but under this skin the
+   page ground is base + the ambience wash (Light: base mixed 22% toward white),
+   so the slab sits ~5 RGB levels below the ground it covers and the whole header
+   strip reads as a grey block pasted over a glass page — the reported
+   "插件页的头部有一块纯灰色" (measured on the live GUI: strip rgb(230 231 236)
+   = base against rgb(235 236 240) ground either side).
+   Geometry is untouched (the paint is a `::before` overlay sized by the host's
+   own custom property), and the material is BLUR ONLY: a card fill was tried
+   first and the reporter still read it as a block, a 14%-wash-plus-fade variant
+   was dithered by Chrome into a grainy band, while blur is the one material that
+   is invisible over the uniform ground and materialises exactly when content
+   scrolls underneath. Float mode only — compat mode keeps stock layout by
+   contract (see the compat section below). */
+[data-dsh-glass-float] [class*='pageBar'][data-natural]::before {
+  /* Fourth pass (2026-12-01, after "重启了，不过好像头上还是灰块"):
+     both a card fill and a 14% wash were still read as a grey slab, and the
+     masked (fading) variant made Chrome dither the boundary into a grainy band.
+     Blur is the one material that is INVISIBLE while the strip has nothing
+     behind it — blurring the uniform page ground is the identity — and only
+     materialises once content passes under the sticky header. So: no fill, no
+     mask, no rim; occlusion is the blur's job alone. */
+  background: none;
+  backdrop-filter: blur(var(--dsh-glass-blur, 14px));
+}
+
+/* The market's own sticky strips (glass pass 4, 2026-12-01). Two shapes exist:
+   dshmarket's standalone page keeps a `.stickyHead`, and the same plugin's tab
+   inside the plugin page seats a `_head`; BOTH paint
+   `background: var(--dshm-sticky-bg, var(--dsw-alias-bg-base))` — an opaque slab
+   of the theme's base, 10 RGB levels below the cards it sits over (measured on
+   the reporter's own 插件市场 screenshots: strip rgb(220 223 231) against cards
+   rgb(230 231 236)), i.e. the "灰块" they marked with arrows. The plugin exposes
+   the variable, so the skin points it at the SAME material its cards now use
+   (`--dsh-glass-card-raised`): strip and cards become one surface, and the
+   embedded-tab shape — whose hashed class offers no stable name to target —
+   is fixed by the variable alone. Blur is added only to the shape we can name
+   precisely. */
+[data-dsh-glass] body {
+  /* Two states, and dshmarket already tells them apart — its own `markStuck()`
+     writes `data-dshm-stuck` for exactly this purpose, and its doc comment asks
+     a glass theme for "no surface while the row is still in flow and one once it
+     sticks":
+       · in flow → NO surface at all. The card fill the previous pass used here
+         was the "感觉多余的灰条" the reporter marked in the un-scrolled
+         screenshot: material painting nothing but itself.
+       · stuck   → the heavy frosted fill, so cards slide under a pane. */
+  --dshm-sticky-bg: transparent;
+  --dshm-stuck-bg: var(--dsh-glass-sticky);
+}
+
+/* The standalone market page has no stuck state — `.stickyHead` keeps
+   `--dshm-sticky-bg` at all times — so it takes the frosted fill permanently:
+   that page scrolls cards straight under it ("太透了" was read off exactly this
+   shape), and at rest the strip then matches the cards' own material. */
+[data-dsh-glass-float] [class*='stickyHead']:not([data-dsh-market-plugins-tab='true'] *) {
+  --dshm-sticky-bg: var(--dsh-glass-sticky);
+  backdrop-filter: blur(var(--dsh-glass-blur-strip, 9px));
+  border-bottom: 1px solid var(--dsh-glass-rim-soft);
+  border-radius: 0 0 16px 16px;
+  box-shadow: var(--dsh-glass-drop);
+}
+
+/* The plugin-page TAB shape of the same market (glass pass 5, 2026-12-01: "箭头
+  指的是已安装/插件市场/发现 那条灰底"). In tab mode dshmarket turns
+   `.stickyHead` into `display: contents` and pins two inner blocks instead —
+   `[data-dsh-market-plugins-tab=true] … ._head` (title + search row) and
+   `… ._cats` (category chips) — each painting the same
+   `var(--dshm-sticky-bg, base)` the variable above already re-points. Blur has
+   to land on those two elements, and dshmarket's class names carry a build
+   hash (`nUhMVa_head`), so the selector keys on the plugin's OWN stable
+   attribute plus the name half of the class, excluding the head's inner rows
+   (`.…_headTop` and friends) so the strip does not stack a second blur layer.
+   If dshmarket ever renames these, the strip keeps the new fill and only loses
+   the blur. */
+[data-dsh-glass-float] [data-dsh-market-plugins-tab='true'] [class*='_head'][data-dshm-stuck='true'],
+[data-dsh-glass-float] [data-dsh-market-plugins-tab='true'] [class*='_cats'][data-dshm-stuck='true'] {
+  backdrop-filter: blur(var(--dsh-glass-blur-strip, 9px));
+}
+
+/* One rounded silhouette for the pinned block ("这些块本身没有圆角，就很难看", then
+   "更新检查没做圆角"). The reporter's second screenshot answers the nesting:
+   the market's `<details class="…_updateChecks">` sits INSIDE `._head` (measured:
+   parent `nUhMVa_head`, rect x 360..1320 h 17 at 1400 wide), so `_head` is the
+   outer block and its plate covers the update row too — rounding only its top
+   left the update row sitting on a square bottom edge. The plate is therefore
+   rounded on ALL four corners, and a `_cats` that lives inside it stops painting
+   its own plate: two 92% layers stacked would read as a darker inset rectangle
+   (92% twice ≈ 99%). `_cats` keeps its own plate only where it is the outer
+   stuck block. Paint-only: no margin/padding change, so the host's sticky
+   offsets and the measured header height stay exactly as computed. */
+[data-dsh-glass-float] [data-dsh-market-plugins-tab='true'] [class*='_head'][data-dshm-stuck='true'] {
+  border-top: 1px solid var(--dsh-glass-rim-soft);
+  border-radius: 16px;
+}
+
+[data-dsh-glass-float] [data-dsh-market-plugins-tab='true'] [class*='_head'][data-dshm-stuck='true'] [class*='_cats'] {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+[data-dsh-glass-float] [data-dsh-market-plugins-tab='true'] [class*='_cats'][data-dshm-stuck='true']:not([class*='_head'][data-dshm-stuck='true'] *) {
+  border-bottom: 1px solid var(--dsh-glass-rim-soft);
+  border-radius: 16px;
+  box-shadow: var(--dsh-glass-drop);
+}
+
+/* The plugin page's own tab bar (已安装 / 插件市场 / 发现), glass pass 2026-12-01. The host
+   fills it with `--dsw-specific-selector` — a flat grey chip under the title —
+   which the reporter circled as "现在的灰底难看". Same material as every other
+   floating control in this skin: pane fill, rim, top edge light. `pageTabList`
+   is the plugin manager's own class name (not hashed), and the selected pill
+   inside keeps its own paint. */
+[data-dsh-glass-float] [class*='pageTabList'] {
+  background: var(--dsh-glass-card);
+  border: 1px solid var(--dsh-glass-rim-soft);
+  box-shadow: var(--dsh-glass-edge);
+}
+
+/* Third-party floating popovers, glass pass 2026-12-02 (issue #38 follow-up).
+   `@michengai/dsh-archive-manager` (设置 → 归档对话) renders its 时间范围 calendar
+   with its own hand-written CSS modules — `.dsham_datePopover` paints
+   `background: var(--dsw-alias-bg-layer-1)` and NO backdrop-filter. Inside the
+   settings sheet that variable is one of the translucent steps this skin
+   re-derives for the panel (`[data-dsh-glass-settings]`), so the popover came out
+   as a *translucent, unblurred* slab: whatever it covered showed straight through
+   it — the reporter's "日期范围模糊度不够，似乎没应用主题的设置值".
+   The material therefore comes from the near-opaque frosted token the吸顶 strips
+   already use (`--dsh-glass-sticky`: 84→96% of base by frost) plus the live blur,
+   i.e. the same reading as a menu, and the corner language steps it to 14px.
+   `dsham_` is the plugin's hand-written prefix (not a build hash), so the match
+   survives rebuilds on their side; if they ever rename it this rule simply stops
+   matching and their stock fill returns — no error, no layout shift.
+   `moveSubmenu` is the same plugin's session-move flyout (position:fixed, no
+   background of its own) and gets the identical treatment. */
+[data-dsh-glass-float] [class*='dsham_datePopover'],
+[data-dsh-glass-float] [class*='dsham_moveSubmenu'] {
+  background: var(--dsh-glass-sticky);
+  /* Standard property only: the build's lightningcss pass resolves the prefix
+     for the configured targets, and declaring `-webkit-backdrop-filter` here
+     made it emit ONLY the prefixed form (measured: the rule lost its
+     `backdrop-filter` declaration and the popover stayed unblurred). */
+  backdrop-filter: blur(var(--dsh-glass-blur, 14px));
+  border-radius: 14px;
+  border: 1px solid var(--dsh-glass-rim-soft);
+}
+
+/* Plugin cards inside the market (插件市场 / dshmarket tiles), glass pass 2026-12-01 — the
+   reporter asked for 「下面每个插件卡片也都玻璃质感」. The market paints its
+   cards as opaque `--dsw-alias-bg-base` slabs with a 1px black hairline; under a
+   glass page that reads as paper on a pane. Same material as every other pane in
+   this skin: the card fill plus the rim, and the edge light along the top.
+   Selectors key on the *name* half of the module class and on the one level that
+   is the card itself (`masonryCol > _card`, `recentRow > recentTile`) — the
+   hash prefix may bump, and the inner `_cardStats` / `_cardAction` / `_cardShot`
+   children must keep their own paint: they are chips INSIDE a card, and a `>`
+   step is what stops this rule from rimming them too (measured: the descendant
+   form matched 77 elements for 31 cards). No backdrop-filter here: these tiles
+   sit on the flat page ground, so a blur behind them buys nothing and 23
+   simultaneous blur layers would cost real frames while scrolling. */
+[data-dsh-glass-float] [class*='masonryCol'] > [class*='_card'],
+[data-dsh-glass-float] [class*='recentRow'] > [class*='recentTile'] {
+  background: var(--dsh-glass-card-raised);
+  border-color: var(--dsh-glass-rim-soft);
+  box-shadow: var(--dsh-glass-edge);
+}
+
 /* ---------- Sidebar (侧边栏): header-style glass card; the token fill on
    the column and its inner chrome goes transparent so the glass reads. The
    root width inline-style is released so content follows the glass panel.
@@ -1488,14 +1691,18 @@ html[data-dsh-glass-float] [data-turn-trigger]:hover {
 
 /* The panel's material plane (issue #33). `inset: 0` = padding box, i.e. 1px
    less coverage than the element background it replaces; the rim is the
-   translucent `--dsh-glass-rim`, so that 1px is not observable. */
+   translucent `--dsh-glass-rim`, so that 1px is not observable.
+   Composition changed in the glass pass: the plane rides `--dsh-glass-modal` (a
+   near-opaque fill) instead of the knob-driven `--dsh-glass-card-raised`,
+   because a dialog composites over the modal mask rather than the page — see
+   the token's own note for the measurement. */
 [data-dsh-glass-float] [role='presentation'] > [role='dialog'][aria-modal='true']::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: var(--dsh-glass-card-raised);
+  background: var(--dsh-glass-modal);
   backdrop-filter: blur(var(--dsh-glass-blur, 14px));
   pointer-events: none;
 }
@@ -1645,8 +1852,29 @@ html[data-dsh-glass-float] [data-turn-trigger]:hover {
 }
 
 /* One level up only (`>`), so a wrapper that merely CONTAINS a field deep
-   inside cannot inherit the ring. */
-[data-dsh-glass] *:has(> :is(input, textarea):focus-visible) {
+   inside cannot inherit the ring.
+
+   glass pass (2026-12-01): the primitives `Modal` seats its content in a
+   `_body_` block that is the input's DIRECT parent, so this rule matched the
+   whole content block and drew a 2px accent ring around it. Inside a 380px
+   dialog that block spans the full dialog width, and the dialog clips
+   (`overflow: hidden`) the vertical edges away — leaving exactly two 2px blue
+   horizontal lines above and below the field (measured on the live GUI: the
+   rename dialog's body, x 771..1149 across a 380px panel, outline
+   `color(srgb .161 .349 .667 / .85) solid 2px`). The wrapper contract above
+   only holds for the host's own field shells, which sit OUTSIDE dialogs, so
+   dialog content is excluded here and the ring is drawn on the field itself
+   below (the modal input is already a bordered, rounded frame of its own —
+   `.GAkraW_renameInput` and friends). */
+[data-dsh-glass] *:has(> :is(input, textarea):focus-visible):not([role='dialog'] *) {
+  outline: 2px solid color-mix(in srgb, var(--dsw-alias-brand-primary-new-colorprimary-new-color) 85%, transparent);
+  outline-offset: 1px;
+}
+
+/* Dialog fields keep their keyboard indicator, on the field instead of the
+   block around it. `outline` follows the element's own border-radius in
+   Chromium, so the ring reads as the rounded frame it belongs to. */
+[data-dsh-glass] [role='dialog'] :is(input, textarea):focus-visible {
   outline: 2px solid color-mix(in srgb, var(--dsw-alias-brand-primary-new-colorprimary-new-color) 85%, transparent);
   outline-offset: 1px;
 }

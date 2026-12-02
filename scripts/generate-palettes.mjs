@@ -2,7 +2,8 @@
 /** Generate GUI token tables from checked-in inputs.
  * Palette source: data/tokyonight-palette.json. Neutral ramps are explicit derived
  * shades in data/tokyonight-palette.json. DSH snapshot: data/dsw-tokens.json,
- * pinned to 639ed015397290b3745d163aafe02ffee4aa3f84.
+ * parsed from the DSH **0.2.2-rc.5** release (see data/README.md: the tag is
+ * recorded, the upstream commit SHA was not read, so none is claimed here).
  * Run pnpm gen:palettes; update the mapping here, never the generated table.
  */
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
@@ -20,9 +21,9 @@ const OUT = join(__dirname, '..', 'src', 'client', 'palettes.ts')
 const pinArg = process.argv.indexOf('--pin')
 const UPSTREAM_PIN = pinArg >= 0 && process.argv[pinArg + 1] !== undefined
   ? String(process.argv[pinArg + 1]).trim()
-  : '639ed015397290b3745d163aafe02ffee4aa3f84'
+  : 'dsh-0.2.2-rc.5'
 if (pinArg >= 0 && process.argv[pinArg + 1] === undefined) {
-  console.error('generate-palettes: --pin requires a SHA argument, e.g. --pin 1a2b3c4d')
+  console.error('generate-palettes: --pin requires a value (upstream tag or commit SHA), e.g. --pin dsh-0.2.2-rc.5')
   process.exit(1)
 }
 
@@ -257,6 +258,11 @@ const darkLabelReadabilityOverrides = {
   // the same full-accent step the state-business pair uses is the right
   // ladder rung here too — no hue change (rule 1 / rule 3).
   'dsw-alias-link': 'var(--dsw-static-deepseek-500)',
+  // Same reasoning for the notice's action links (「撤销」/「筛选已归档会话」,
+  // issue #38): they are clickable text on the toast surface, and the ladder's
+  // 66% 400 step measures ~3.4:1 on the dark toast fill (#2e3247 Night /
+  // #323852 Storm) — under AA exactly like the link case above.
+  'dsw-alias-toast-action': 'var(--dsw-static-deepseek-500)',
 }
 
 /**
@@ -282,6 +288,40 @@ const darkLabelReadabilityOverrides = {
  */
 const lightReadabilityOverrides = {
   'dsw-alias-bg-document-preview': 'var(--dsw-static-neutral-bluish-50)',
+}
+
+/**
+ * Light-flavour surface inversion for the two INVERTED CHIP families (issue #38).
+ *
+ * Upstream paints the session hover card (`--dsw-alias-hovercard-*`) and the
+ * top-centre notice (`--dsw-alias-toast-*`) as a DARK chip in BOTH schemes:
+ * the light values are the bluish ladder's 800/850 steps with a near-white
+ * label on top. That is a deliberate "always dark" treatment on stock colours,
+ * but the ladder is themable, so under Tokyo Night Light those steps are our
+ * *text* colour (`bluish-1000` = #343b58) and the chip renders as an opaque
+ * #343b58 slab floating over a #e6e7ed page — the reported "弹框没应用主题效果"
+ * (hover card) and "会话归档的提示应该也是白色" (toast). Nothing in either
+ * surface is a light-on-dark contract that the page needs: both are self-
+ * contained floating chips with their own shadow, so painting them with the
+ * LIGHT surface and the normal label ramp is the reading the flavour's own
+ * language asks for. Dark flavours are untouched — there the ladder already
+ * lands on `base`/`surface0`, i.e. the dark panel the family is designed for.
+ *
+ * Label steps are chosen to stay monotonic on a `bluish-00` chip:
+ * primary = 1000 (text #343b58), secondary = 700 (subtext1 #40434f),
+ * tertiary = 300 (overlay1 #5d637a, 4.6:1 on the chip). The toast action is
+ * the flavour accent (`deepseek-500` = #2959aa, 5.5:1) instead of upstream's
+ * `deepseek-400`, which is the *bright* step meant for a dark surface and only
+ * reaches ~2.6:1 here.
+ */
+const lightInvertedSurfaceOverrides = {
+  'dsw-alias-hovercard-bg': 'var(--dsw-static-neutral-bluish-00)',
+  'dsw-alias-hovercard-label-primary': 'var(--dsw-static-neutral-bluish-1000)',
+  'dsw-alias-hovercard-label-secondary': 'var(--dsw-static-neutral-bluish-700)',
+  'dsw-alias-hovercard-label-tertiary': 'var(--dsw-static-neutral-bluish-300)',
+  'dsw-alias-toast-bg': 'var(--dsw-static-neutral-bluish-00)',
+  'dsw-alias-toast-label': 'var(--dsw-static-neutral-bluish-1000)',
+  'dsw-alias-toast-action': 'var(--dsw-static-deepseek-500)',
 }
 
 /**
@@ -356,6 +396,8 @@ function aliasTokens(flavor) {
     } else if (name === 'dsw-alias-link') {
       // data/tokyonight-palette.json assigns Markdown links to teal.
       out[name] = paletteColor(flavor, 'teal')
+    } else if (!dark && lightInvertedSurfaceOverrides[name] !== undefined) {
+      out[name] = lightInvertedSurfaceOverrides[name]
     } else if (overrides[name] !== undefined) {
       out[name] = overrides[name]
     } else if (aliasLiteralOverrides[name] !== undefined) {
@@ -391,6 +433,17 @@ const specificOverrides = {
   },
 }
 
+/**
+ * Specific tokens upstream retired that our own sheet still consumes. See
+ * `specificTokens` for why the value is carried instead of dropped.
+ */
+const retiredSpecificTokens = {
+  'dsw-specific-sidebar-nav-item-hover': {
+    light: 'var(--dsw-static-neutral-bluish-75)',
+    dark: 'var(--dsw-static-neutral-bluish-850)',
+  },
+}
+
 function specificTokens(flavor) {
   const dark = tokyonight[flavor].dark
   const table = dark ? official.dark_specific : official.light_specific
@@ -398,6 +451,15 @@ function specificTokens(flavor) {
   for (const [name, value] of Object.entries(table)) {
     const override = specificOverrides[name]
     out[name] = override === undefined ? value : dark ? override.dark : override.light
+  }
+  // Carried forward: 0.2.2-rc.5 dropped `--dsw-specific-sidebar-nav-item-hover`
+  // from the stylesheet, but this skin's own glass sheet still re-derives it for
+  // the settings panel (glass.module.css, `[data-dsh-glass-settings]`). Keeping
+  // the pre-0.2.2 value (upstream's last declaration) means nothing paints
+  // differently: DSH no longer reads the token, and our sheet gets the same
+  // ladder step it has always used instead of an unresolved `var()`.
+  for (const [name, pair] of Object.entries(retiredSpecificTokens)) {
+    if (out[name] === undefined) out[name] = dark ? pair.dark : pair.light
   }
   return out
 }
