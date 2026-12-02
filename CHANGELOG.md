@@ -16,6 +16,11 @@
   内层 `_cats` 不再叠第二层板；独立「插件市场」页没有吸顶态，固定用厚材质。
 - 修复（用户报告）：插件页的「已安装 / 插件市场 / 发现」分段控件（`pageTabList`）由
   宿主灰底改为玻璃材质（面板填充 + 描边 + 顶部内发光）。
+- 修复（用户报告）：第三方弹层也走玻璃材质——`@michengai/dsh-archive-manager`
+  （设置 → 归档会话）的「时间范围」日历自己画 `background: var(--dsw-alias-bg-layer-1)`
+  且没有模糊，在设置面板里是一块"半透明但没霜"的板；现在按菜单同一材质处理
+  （近似不透明的 `--dsh-glass-sticky` + 实时模糊 + 14px 圆角 + 发丝描边），
+  同插件的会话移动浮层一并适用。
 - 数据：`data/dsw-tokens.json` 由 0.2.1-rc.2 更新到 DSH 0.2.2-rc.5（228 tokens/方案），
   补齐 hovercard、toast-action、tooltip-label、card、chart、illustration、json-tree 等
   此前缺失的 token 家族；深色提示条动作链接固定到满强度强调蓝以保证 AA。

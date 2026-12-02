@@ -1143,6 +1143,34 @@ html[data-dsh-glass-float] [data-turn-trigger]:hover {
   box-shadow: var(--dsh-glass-edge);
 }
 
+/* Third-party floating popovers, glass pass 2026-12-02 (issue #38 follow-up).
+   `@michengai/dsh-archive-manager` (设置 → 归档对话) renders its 时间范围 calendar
+   with its own hand-written CSS modules — `.dsham_datePopover` paints
+   `background: var(--dsw-alias-bg-layer-1)` and NO backdrop-filter. Inside the
+   settings sheet that variable is one of the translucent steps this skin
+   re-derives for the panel (`[data-dsh-glass-settings]`), so the popover came out
+   as a *translucent, unblurred* slab: whatever it covered showed straight through
+   it — the reporter's "日期范围模糊度不够，似乎没应用主题的设置值".
+   The material therefore comes from the near-opaque frosted token the吸顶 strips
+   already use (`--dsh-glass-sticky`: 84→96% of base by frost) plus the live blur,
+   i.e. the same reading as a menu, and the corner language steps it to 14px.
+   `dsham_` is the plugin's hand-written prefix (not a build hash), so the match
+   survives rebuilds on their side; if they ever rename it this rule simply stops
+   matching and their stock fill returns — no error, no layout shift.
+   `moveSubmenu` is the same plugin's session-move flyout (position:fixed, no
+   background of its own) and gets the identical treatment. */
+[data-dsh-glass-float] [class*='dsham_datePopover'],
+[data-dsh-glass-float] [class*='dsham_moveSubmenu'] {
+  background: var(--dsh-glass-sticky);
+  /* Standard property only: the build's lightningcss pass resolves the prefix
+     for the configured targets, and declaring `-webkit-backdrop-filter` here
+     made it emit ONLY the prefixed form (measured: the rule lost its
+     `backdrop-filter` declaration and the popover stayed unblurred). */
+  backdrop-filter: blur(var(--dsh-glass-blur, 14px));
+  border-radius: 14px;
+  border: 1px solid var(--dsh-glass-rim-soft);
+}
+
 /* Plugin cards inside the market (插件市场 / dshmarket tiles), glass pass 2026-12-01 — the
    reporter asked for 「下面每个插件卡片也都玻璃质感」. The market paints its
    cards as opaque `--dsw-alias-bg-base` slabs with a 1px black hairline; under a
